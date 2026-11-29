@@ -32,12 +32,14 @@ const rows = () => +$("rows").value,
   cols = () => +$("cols").value,
   min = () => +$("mag").value;
 function stopTest() {
+  $("replay-reading").textContent = "";
   revision++;
   $("progress").value = 0;
   $("score").textContent =
     "Chronological 80/20 split · frozen transition counts.";
 }
 function enabled(yes) {
+  if (!yes) $("reading").textContent = "No catalog summary available yet.";
   for (const id of [
     "latest",
     "run",
@@ -124,6 +126,36 @@ function inspect(id) {
         .join(" · ")
     : "Fit withheld: need 10 events and three occupied magnitude bins.";
   charts(events, m, start, end);
+  const here = label(id, cols());
+  const days = ms => (ms / day).toLocaleString(undefined, {maximumFractionDigits: 1});
+  const leaders = targets.filter(v => v.n === targets[0].n);
+  const names = leaders.slice(0, 4).map(v => label(v.id, cols())).join(", ");
+  const outgoing = targets.reduce((sum, v) => sum + v.n, 0);
+  const next = !leaders.length ? "No event in this cell had a later event in the filtered sequence." :
+    (leaders.length === 1 ? "Cell " + names + " was the most frequent next location" :
+      "Cells " + names + (leaders.length > 4 ? " and " + (leaders.length-4) + " others" : "") + " tied for the most frequent next location") +
+    " after a quake in " + here + ": " + leaders[0].n + " of " + outgoing + " observed transitions (" +
+    percent(leaders[0].p) + (leaders.length > 1 ? " each" : "") + "). This is a historical share, not a warning.";
+  const threshold = min() < 4 ? 4 : 5;
+  const paragraphs = [
+    ["Current sample", "Over " + days(end-start) + " days, the filtered California catalog contains " + ids.length.toLocaleString() +
+      " earthquakes of magnitude " + min().toFixed(1) + " or greater. " + events.length.toLocaleString() + " fell in the selected cell, " + here + "."],
+    ["Where next?", next],
+    ["How often?", m.gap ? "Quakes in " + here + " were " + days(m.gap * day) + " days apart on average. At the end of this window, " +
+      days(end-m.last) + " days had passed since its last quake. A constant-rate model gives a " + percent(m.p30) +
+      " chance of at least one qualifying quake here in 30 days; the average gap is not a countdown." :
+      "There are not enough distinct event times here to estimate a waiting time or a 30-day chance."],
+    ["How large?", m.fit ? "Given a qualifying quake in " + here + ", the magnitude model estimates a " +
+      percent(10 ** (-m.fit.b * (threshold - min()))) + " chance it reaches magnitude " +
+      threshold.toFixed(1) + " or larger. This is conditional on a quake occurring, not a 30-day probability." :
+      "This sample does not support a magnitude estimate. The atlas needs at least 10 events, three occupied magnitude bins and a declining fitted curve."]
+  ];
+  $("reading").replaceChildren(...paragraphs.map(([heading, body]) => {
+    const p = document.createElement("p"), strong = document.createElement("strong");
+    strong.textContent = heading + " ";
+    p.append(strong, body);
+    return p;
+  }));
 }
 function analyze() {
   groups = new Map();
@@ -329,6 +361,9 @@ async function init() {
         " · coverage " +
         percent(q.covered / q.n);
       if (i < result.length - 1) requestAnimationFrame(replay);
+      else $("replay-reading").textContent = "In the backtest, the actual next cell was among the model's picks for " +
+        q.hits + " of " + q.n + " held-out earthquakes (" + percent(q.hits/q.n) + "). Randomly choosing the same number of cells would average " +
+        percent(q.expected/q.n) + ". This tests location only, not timing or magnitude.";
     }
     requestAnimationFrame(replay);
   };

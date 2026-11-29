@@ -307,3 +307,6 @@ li {
   background: currentColor;
   vertical-align: middle;
 }
+.reading { padding: .8rem 0; border-bottom: 1px solid var(--line); }
+.reading p { max-width: 76ch; }
+.reading strong { color: var(--text); }
