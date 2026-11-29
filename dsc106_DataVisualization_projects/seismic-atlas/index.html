@@ -92,8 +92,10 @@
             <div>30-day chance<b id="chance">–</b></div>
             <div>Elapsed / mean<b id="ratio">–</b></div>
           </div>
-          <h3>Next statewide event</h3>
+          <h3>Next statewide event: first-order counts</h3>
           <ol id="rank"></ol>
+          <h3>Patterns around this cell</h3>
+          <p id="sequence"></p><p id="analogs"></p><p id="intensity"></p>
           <h3>Magnitude distribution</h3>
           <div class="plot">
             <canvas
@@ -118,6 +120,11 @@
           Train on the first 80% of events; replay the final 20% in time order.
         </p>
         <progress id="progress" max="1" value="0"></progress>
+        <div class="metrics" style="flex-basis:100%" aria-label="Top-three destination hit rates">
+          <div>Uniform (expected)<b id="uniform">–</b></div>
+          <div>First-order Markov<b id="first">–</b></div>
+          <div>Sequence + Hawkes<b id="hybrid">–</b></div>
+        </div>
       </section>
       <section class="reading" aria-labelledby="reading-title">
         <h2 id="reading-title">What does this view tell us?</h2>
@@ -140,6 +147,10 @@
           assessments.
         </p>
         <a href="README.md">Model definitions and sources</a>
+        <p>For the latest event in the inspected cell, search earlier statewide sequences of three, then two events. Each event matches on cell, magnitude tier (below 3.5, below 4.5, or higher), and gap since the preceding event (under a day, one to seven days, or longer). If neither matches, use the source cell alone.</p>
+        <p>Analogs use standardized distance in latitude, longitude, magnitude, log elapsed hours, and the count and maximum magnitude in the preceding seven days. Their successor shares are descriptive, not calibrated probabilities.</p>
+        <p>The Hawkes score adds magnitude-weighted excitation to a historical background rate. Excitation decays over two days and spreads across cells with a 60 km distance scale. These are fixed exploratory assumptions, not fitted hazard parameters. The hybrid ranks destinations by sequence counts plus three pseudo-observations distributed according to those intensities.</p>
+        <p>The backtest freezes counts at the 80% split. Only already observed events update the sequence context and excitation during replay. Uniform chance assumes three distinct guesses; Markov uses up to three observed successors, counting abstentions as misses. All rates use the same held-out events.</p>
       </details>
     </main>
   </body>

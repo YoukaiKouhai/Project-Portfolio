@@ -6,6 +6,7 @@ import {
   metrics,
   transitions,
   backtest,
+  tokens, sequenceIndex, match, activity, findAnalogs,
 } from "./gridMath.js";
 import { mapView } from "./mapView.js";
 import { charts } from "./charts.js";
@@ -22,6 +23,7 @@ let state,
   cells = [],
   groups,
   ids,
+  series, keys, excitation,
   matrix,
   selected,
   gridKey = "",
@@ -32,6 +34,7 @@ const rows = () => +$("rows").value,
   cols = () => +$("cols").value,
   min = () => +$("mag").value;
 function stopTest() {
+  for(const id of ["uniform","first","hybrid"]) $(id).textContent="–";
   $("replay-reading").textContent = "";
   revision++;
   $("progress").value = 0;
@@ -127,6 +130,18 @@ function inspect(id) {
     : "Fit withheld: need 10 events and three occupied magnitude bins.";
   charts(events, m, start, end);
   const here = label(id, cols());
+  const i=ids.lastIndexOf(id);
+  const context=match(sequenceIndex(keys,ids,i),keys,ids,i);
+  const destinations=row=>ranked(row).slice(0,3).map(v=>label(v.id,cols())+" ("+percent(v.p)+")").join(", ");
+  $("sequence").textContent=context.n
+    ? "Matched "+context.support+" earlier "+(context.n===1?"single-cell transitions (fallback)":"sequences of "+context.n+" events")+" ending in "+
+      ids.slice(i-context.n+1,i+1).map(v=>label(v,cols())).join(" → ")+". Leading successors: "+destinations(context.row)+"."
+    : "No earlier matching sequence for this cell.";
+  const neighbors=findAnalogs(series,i), counts=new Map();
+  for(const j of neighbors)counts.set(ids[j+1],(counts.get(ids[j+1])||0)+1);
+  $("analogs").textContent=neighbors.length?"After the "+neighbors.length+" closest earlier states, the leading destinations were "+destinations(counts)+".":"No earlier states available for comparison.";
+  const boost=excitation[cells.indexOf(cell)], base=events.length/((end-start)/day);
+  $("intensity").textContent="At the window end, the Hawkes activity score is "+(base+boost).toPrecision(3)+" events/day: historical rate "+base.toPrecision(3)+" plus recent excitation "+boost.toPrecision(2)+". This is a rate, not a probability.";
   const days = ms => (ms / day).toLocaleString(undefined, {maximumFractionDigits: 1});
   const leaders = targets.filter(v => v.n === targets[0].n);
   const names = leaders.slice(0, 4).map(v => label(v.id, cols())).join(", ");
@@ -160,6 +175,7 @@ function inspect(id) {
 function analyze() {
   groups = new Map();
   ids = [];
+  series = [];
   const active = new Set(cells.map((c) => c.id));
   const end = cutoff(),
     threshold = min(),
@@ -174,8 +190,11 @@ function analyze() {
     if (!groups.has(id)) groups.set(id, []);
     groups.get(id).push(e);
     ids.push(id);
+    series.push(e);
   }
   matrix = transitions(ids);
+  keys=tokens(series,ids);
+  excitation=activity(series,ids,cells,end);
   $("cell").replaceChildren(
     ...cells.map((c) => new Option(label(c.id, cols()), c.id)),
   );
@@ -330,7 +349,7 @@ async function init() {
     }
   };
   $("run").onclick = () => {
-    const result = backtest(ids, cells.length),
+    const result = backtest(ids, cells.length, series, cells),
       token = ++revision,
       time = performance.now();
     function replay(now) {
@@ -344,6 +363,9 @@ async function init() {
       );
       const q = result[i];
       $("progress").value = q.n / result.length;
+      $("uniform").textContent=percent(q.uniform);
+      $("first").textContent=percent(q.hits/q.n);
+      $("hybrid").textContent=percent(q.patternHits/q.n);
       $("score").textContent =
         q.n +
         "/" +
@@ -356,14 +378,10 @@ async function init() {
         q.n +
         " (" +
         percent(q.hits / q.n) +
-        ") · uniform " +
-        percent(q.expected / q.n) +
-        " · coverage " +
+        ") · Markov coverage " +
         percent(q.covered / q.n);
       if (i < result.length - 1) requestAnimationFrame(replay);
-      else $("replay-reading").textContent = "In the backtest, the actual next cell was among the model's picks for " +
-        q.hits + " of " + q.n + " held-out earthquakes (" + percent(q.hits/q.n) + "). Randomly choosing the same number of cells would average " +
-        percent(q.expected/q.n) + ". This tests location only, not timing or magnitude.";
+      else $("replay-reading").textContent = "On "+q.n+" held-out earthquakes, sequence + Hawkes located "+q.patternHits+" within its top three, versus "+q.hits+" for first-order counts. This tests location only; one split does not establish forecasting skill.";
     }
     requestAnimationFrame(replay);
   };

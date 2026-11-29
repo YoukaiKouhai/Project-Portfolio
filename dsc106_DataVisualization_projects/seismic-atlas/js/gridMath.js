@@ -101,13 +101,88 @@ export function metrics(events, min, end) {
     fit,
   };
 }
-export function backtest(ids, activeCount) {
+// Each token describes one qualifying event relative to its statewide predecessor.
+export function tokens(events, ids) {
+  return events.map(([t,m],i) => {
+    const gap = i ? (t-events[i-1][0])/day : null;
+    return [ids[i],m<3.5?"low":m<4.5?"mid":"high",gap===null?"first":gap<1?"short":gap<=7?"week":"long"].join(":");
+  });
+}
+export function sequenceIndex(keys, ids, end) {
+  const index = new Map();
+  for(let i=0;i<end;i++) {
+    for(let n=1;n<=3 && n<=i+1;n++) {
+      const key=n===1?String(ids[i]):keys.slice(i-n+1,i+1).join("/");
+      if(!index.has(key)) index.set(key,new Map());
+      const row=index.get(key), target=ids[i+1];
+      row.set(target,(row.get(target)||0)+1);
+    }
+  }
+  return index;
+}
+export function match(index,keys,ids,i) {
+  for(let n=Math.min(3,i+1);n>=1;n--) {
+    const key=n===1?String(ids[i]):keys.slice(i-n+1,i+1).join("/");
+    const row=index.get(key);
+    if(row) return {n,row, support:[...row.values()].reduce((a,b)=>a+b,0)};
+  }
+  return {n:0,row:new Map(),support:0};
+}
+// Seven-day features exclude the current event. Scale only on earlier candidates.
+export function findAnalogs(events,currentIdx,k=15) {
+  if(currentIdx<1 || k<1)return [];
+  const features=[], queue=[];
+  let left=0,head=0;
+  for(let i=0;i<=currentIdx;i++) {
+    const [t,m,x,y]=events[i];
+    while(events[left][0]<t-7*day)left++;
+    while(head<queue.length && queue[head]<left)head++;
+    features.push([y,x,m,Math.log1p(i?(t-events[i-1][0])/3600000:0),i-left,
+      head<queue.length?events[queue[head]][1]:0]);
+    while(queue.length>head && events[queue.at(-1)][1]<=m)queue.pop();
+    queue.push(i);
+  }
+  const query=features.pop(), variance=query.map((_,j)=>{
+    const avg=features.reduce((s,f)=>s+f[j],0)/features.length;
+    return features.reduce((s,f)=>s+(f[j]-avg)**2,0)/features.length;
+  });
+  return features.map((f,i)=>({i,d:f.reduce((s,x,j)=>s+(variance[j]?(x-query[j])**2/variance[j]:0),0)}))
+    .sort((a,b)=>a.d-b.d || a.i-b.i).slice(0,k).map(v=>v.i);
+}
+// A magnitude-weighted impulse is distributed across cells, then decays with a
+// two-day e-folding time. Fixed kernels are illustrative, not fitted ETAS parameters.
+function impulse(event,src,cells) {
+  const [,m,x,y]=event;
+  const weights=cells.map(c=>{
+    const [lon,lat]=c.center;
+    const km=c.id===src?0:111*Math.hypot(lat-y,(lon-x)*Math.cos(y*Math.PI/180));
+    return Math.exp(-km/60);
+  });
+  const sum=weights.reduce((a,b)=>a+b,0);
+  return weights.map(w=>0.15*10**(0.4*(m-3))*w/sum/2);
+}
+export function activity(events,ids,cells,end) {
+  const rates=cells.map(()=>0);
+  for(let i=0;i<events.length;i++){
+    const age=(end-events[i][0])/day;
+    if(age>60)continue; // negligible after 30 decay constants
+    const add=impulse(events[i],ids[i],cells);
+    add.forEach((v,j)=>rates[j]+=v*Math.exp(-age/2));
+  }
+  return rates;
+}
+export function backtest(ids, activeCount, events, cells) {
   const split = Math.floor(ids.length * 0.8);
   if (split < 2 || split === ids.length) return [];
   const matrix = transitions(ids.slice(0, split)),
     ranks = new Map(),
     steps = [];
-  let hits = 0,
+  const keys=events?tokens(events,ids):[], index=events?sequenceIndex(keys,ids,split-1):null;
+  const trainCounts=new Map();
+  for(const id of ids.slice(0,split))trainCounts.set(id,(trainCounts.get(id)||0)+1);
+  const span=events?Math.max(1,(events[split-1][0]-events[0][0])/day):1;
+  let excitation=events?activity(events.slice(0,split),ids,cells,events[split-1][0]):[];
+  let patternHits=0, hits = 0,
     covered = 0,
     expected = 0;
   for (let i = split; i < ids.length; i++) {
@@ -118,6 +193,19 @@ export function backtest(ids, activeCount) {
     expected += picks.length / activeCount;
     hits += Number(picks.some((v) => v.id === ids[i]));
     steps.push({ n: i - split + 1, hits, covered, expected, id: ids[i] });
+    if(events){
+      const context=match(index,keys,ids,i-1);
+      const rates=cells.map((c,j)=>((trainCounts.get(c.id)||0)+1/activeCount)/span+excitation[j]);
+      const total=rates.reduce((a,b)=>a+b,0);
+      // Three pseudo-observations from normalized Hawkes intensities smooth sparse matches.
+      const picks=cells.map((c,j)=>[c.id,(context.row.get(c.id)||0)+3*rates[j]/total])
+        .sort((a,b)=>b[1]-a[1]||a[0]-b[0]).slice(0,3);
+      patternHits+=Number(picks.some(([id])=>id===ids[i]));
+      Object.assign(steps.at(-1),{patternHits,uniform:Math.min(3,activeCount)/activeCount});
+      const decay=Math.exp(-(events[i][0]-events[i-1][0])/(2*day));
+      const add=impulse(events[i],ids[i],cells);
+      excitation=excitation.map((v,j)=>v*decay+add[j]);
+    }
   }
   return steps;
 }
