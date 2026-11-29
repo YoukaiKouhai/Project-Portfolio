@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>California Seismic Atlas | Austin Wong</title>
+    <script>
+      try {
+        const saved = localStorage.getItem("theme") || localStorage.getItem("colorScheme");
+        document.documentElement.dataset.theme = saved === "dark" ? "dark" : "light";
+      } catch { document.documentElement.dataset.theme = "light"; }
+    </script>
+    <link rel="stylesheet" href="vendor/leaflet.css" />
+    <link rel="stylesheet" href="css/styles.css" />
+    <script defer src="vendor/leaflet.js"></script>
+    <script defer src="vendor/chart.js"></script>
+    <script defer src="vendor/turf.min.js"></script>
+    <script type="module" src="js/main.js"></script>
+  </head>
+  <body>
+    <header>
+      <a href="../projects/">Data visualization projects</a
+      ><span>California / USGS catalog</span>
+      <label class="theme-control">Theme
+        <select id="atlas-theme"><option value="light">Light</option><option value="dark">Dark</option></select>
+      </label>
+    </header>
+    <main>
+      <h1>California Seismic Atlas</h1>
+      <p class="intro">Probabilistic spatiotemporal seismic exploration</p>
+      <div class="bar">
+        <strong id="status" role="status">Connecting to USGS…</strong
+        ><button id="refresh">Refresh live USGS data</button>
+      </div>
+      <section class="filters" aria-label="Catalog and grid controls">
+        <label
+          >Catalog window<select id="window">
+            <option value="1">Past 1 year</option>
+            <option value="5">Past 5 years</option>
+            <option value="10">Past 10 years</option>
+            <option value="custom">Custom dates</option>
+          </select></label
+        >
+        <label hidden id="fromLabel"
+          >From (UTC)<input id="from" type="date" /></label
+        ><label hidden id="toLabel"
+          >Through (UTC)<input id="to" type="date"
+        /></label>
+        <label
+          >Minimum magnitude <output id="magVal">3.0</output
+          ><input id="mag" type="range" min="2.5" max="4.5" step=".1" value="3"
+        /></label>
+        <label
+          >Columns <output id="colsVal">5</output
+          ><input id="cols" type="range" min="3" max="20" value="5"
+        /></label>
+        <label
+          >Rows <output id="rowsVal">6</output
+          ><input id="rows" type="range" min="3" max="25" value="6"
+        /></label>
+        <label
+          >Analyze through <output id="throughVal"></output
+          ><input id="through" type="range" min="1" max="100" value="100"
+        /></label>
+      </section>
+      <div class="desk">
+        <section class="atlas">
+          <div class="tools">
+            <label
+              >Map layer
+              <select id="mode">
+                <option value="rate">Historical activity rate</option>
+                <option value="next">Next-event transitions</option>
+              </select></label
+            >
+            <label><input type="checkbox" id="faults" /> Major faults</label
+            ><button id="latest">Use most recent quake</button>
+          </div>
+          <div id="map" aria-label="California seismic grid"></div>
+          <div class="key">
+            <i></i><span id="legend">Events per cell per year</span>
+          </div>
+        </section>
+        <aside>
+          <div class="tools">
+            <h2>Cell inspector</h2>
+            <select id="cell" aria-label="Inspect a grid cell"></select>
+          </div>
+          <p id="info">Waiting for catalog.</p>
+          <div class="metrics">
+            <div>Mean interval<b id="gap">–</b></div>
+            <div>30-day chance<b id="chance">–</b></div>
+            <div>Elapsed / mean<b id="ratio">–</b></div>
+          </div>
+          <h3>Next statewide event</h3>
+          <ol id="rank"></ol>
+          <h3>Magnitude distribution</h3>
+          <div class="plot">
+            <canvas
+              id="hist"
+              aria-label="Magnitude histogram and cumulative fit"
+            ></canvas>
+          </div>
+          <p id="fit"></p>
+          <h3>Event timeline</h3>
+          <div class="spark">
+            <canvas
+              id="timeline"
+              aria-label="Event counts over the selected window"
+            ></canvas>
+          </div>
+        </aside>
+      </div>
+      <section class="test">
+        <h2>Historical backtest</h2>
+        <button id="run">Run historical backtest</button>
+        <p id="score" role="status">
+          Train on the first 80% of events; replay the final 20% in time order.
+        </p>
+        <progress id="progress" max="1" value="0"></progress>
+      </section>
+      <details>
+        <summary>Methods, sources and limitations</summary>
+        <p>
+          Only epicenters inside the simplified state boundary count. Rates are
+          per cell, not per unit area. Aftershocks, detection limits and grid
+          placement affect every estimate. The elapsed / mean ratio measures
+          time, not physical strain. The exponential model is memoryless: a long
+          quiet period does not raise its probability.
+        </p>
+        <p>
+          The fitted magnitude probabilities are conditional on a catalog event
+          at or above the selected minimum. These are exploratory historical
+          models, not earthquake warnings, causal links, or site hazard
+          assessments.
+        </p>
+        <a href="README.md">Model definitions and sources</a>
+      </details>
+    </main>
+  </body>
+</html>

@@ -48,6 +48,13 @@
         "description": "A host-authoritative two-player browser game using WebRTC and PeerJS, with private fleets, turn validation, room codes, live score tracking, and rematches."
     },
     {
+        "title": "California Seismic Atlas",
+        "year": "2026",
+        "url": "dsc106_DataVisualization_projects/seismic-atlas/",
+        "image": "dsc106_DataVisualization_projects/seismic-atlas/preview.png",
+        "description": "Explore California earthquake sequences from the live USGS catalog. Change the grid, inspect waiting times and magnitude distributions, and test historical transition patterns on held-out events."
+    },
+    {
         "title": "Climate Futures Explorer",
         "year": "2026",
         "url": "dsc106_DataVisualization_projects/project3/",
